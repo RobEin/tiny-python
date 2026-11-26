@@ -1,0 +1,1 @@
+../../../tiny_python/examples/logical_and.py

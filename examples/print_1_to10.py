@@ -1,0 +1,1 @@
+../../../tiny_python/examples/print_1_to10.py

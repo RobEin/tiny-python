@@ -1,0 +1,1 @@
+../../../tiny_python/examples/_hello_world.py
