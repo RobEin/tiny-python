@@ -37,8 +37,7 @@ def main() -> int:
 
         token_stream.fill()
         for token in token_stream.tokens:
-            print(format_token
-                  (token))
+            print(format_token(token))
         
         parser.file_input()
         return parser.getNumberOfSyntaxErrors()

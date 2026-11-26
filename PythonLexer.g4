@@ -34,7 +34,7 @@ options { superClass=PythonLexerBase; }
 
 tokens {
     // the following tokens are only for compatibility with the PythonLexerBase class
-    LSQB, RSQB, LBRACE, RBRACE
+    BOM, ENCODING, LSQB, RSQB, LBRACE, RBRACE, FROM, IMPORT, SEMI
 
     // https://docs.python.org/3.8/reference/lexical_analysis.html#indentation
   , INDENT, DEDENT

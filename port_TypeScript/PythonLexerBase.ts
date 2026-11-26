@@ -21,21 +21,28 @@ THE SOFTWARE.
 
 /*
  *
- * Project      : A helper class for an ANTLR4 Python lexer grammar that assists in tokenizing indentation
+ * Project      : A helper class for an ANTLR4 Python 2 lexer grammar that assists with indentation handling and print tokenization.
  *
  * Developed by : Robert Einhorn, robert.einhorn.hu@gmail.com
  *
  */
 
-import { CharStream, Token, Lexer } from "antlr4";
+import { CharStream, Token, CommonToken, Lexer } from "antlr4";
 import PythonLexer from "./PythonLexer.js";
 import * as Collections from "typescript-collections";
 
+type TokenSource = object;
+
 export default abstract class PythonLexerBase extends Lexer {
+    // default encoding name for Python 2 source files without an encoding declaration (PEP 263)
+    public static readonly DEFAULT_ENCODING: string = "ASCII";
+
     private static readonly INVALID_LENGTH: number = -1;
     private static readonly ERR_TXT: string = " ERROR: ";
     private static readonly TAB_LENGTH: number = 8;
 
+    private sourceEncoding!: string;
+    
     // Indentation handling
     private indentationLengthStack!: Collections.Stack<number>;
     private pendingTokenQueue!: Array<Token>;
@@ -47,9 +54,16 @@ export default abstract class PythonLexerBase extends Lexer {
     // Parenthesis / bracket / brace counts
     private openParenBracketBraceCount!: number;
 
+    // Indentation diagnostics
     private wasSpaceIndentation!: boolean;
     private wasTabIndentation!: boolean;
     private hasMixedIndentationBeenReported!: boolean;
+
+    // State flags for tracking a "from __future__ import ..." statement.
+    private is_from!: boolean;;
+    private is_from_future!: boolean;;
+    private is_from_future_import!: boolean;;
+    private has_from_future_import_print_function!: boolean;;
 
     // Current / lookahead tokens
     private curToken: Token | undefined;
@@ -66,6 +80,7 @@ export default abstract class PythonLexerBase extends Lexer {
     }
 
     private init(): void {
+        this.sourceEncoding = "";
         this.indentationLengthStack = new Collections.Stack<number>();
         this.pendingTokenQueue = [];
         this.previousPendingTokenType = 0;
@@ -74,11 +89,25 @@ export default abstract class PythonLexerBase extends Lexer {
         this.wasSpaceIndentation = false;
         this.wasTabIndentation = false;
         this.hasMixedIndentationBeenReported = false;
+        this.is_from = false;
+        this.is_from_future = false;
+        this.is_from_future_import = false;
+        this.has_from_future_import_print_function = false;
         this.curToken = undefined;
         this.laToken = undefined;
     }
 
-    public nextToken(): Token { // Reading the input stream until EOF is
+     /**
+     * Sets the encoding to emit an ENCODING token at the start of the token stream.
+     * Leave empty if not needed (e.g., when parsing from string).
+     *
+     * @param encoding - The encoding (e.g., "utf-8"), or empty string to disable ENCODING token.
+     */
+    public setEncoding(encoding: string): void {
+        this.sourceEncoding = encoding;
+    }
+
+    public nextToken(): Token { // Reading the input stream until EOF is reached
         this.processCurrentToken();
         return this.pendingTokenQueue.shift()! /* .pollFirst() */; // Add the queued token to the token stream
     }
@@ -107,8 +136,35 @@ export default abstract class PythonLexerBase extends Lexer {
                 this.openParenBracketBraceCount--;
                 this.addPendingToken(this.curToken!);
                 break;
+            case PythonLexer.NAME:
+                if (this.is_from_future_import && this.curToken!.text === "print_function") {
+                    this.has_from_future_import_print_function = true;
+                } else if (this.is_from && this.curToken!.text === "__future__") {
+                    this.is_from_future = true;
+                }
+                this.addPendingToken(this.curToken!);
+                break;
+            case PythonLexer.PRINT:
+                this.normalizePrintToken();
+                break;
+            case PythonLexer.FROM:
+                if (!this.has_from_future_import_print_function) {
+                    this.is_from = true;
+                }
+                this.addPendingToken(this.curToken!);
+                break;
+            case PythonLexer.IMPORT:
+                if (this.is_from_future) {
+                    this.is_from_future_import = true;
+                }
+                this.addPendingToken(this.curToken!);
+                break;
+            case PythonLexer.SEMI:
+                this.processEndOfFromStatement();
+                this.addPendingToken(this.curToken!);
+                break;
             case PythonLexer.ERRORTOKEN:
-                this.reportLexerError(`token recognition error at: '${this.curToken!.text}'`);
+                this.reportLexerError(`token recognition error at: "${this.curToken!.text}"`);
                 this.addPendingToken(this.curToken!);
                 break;
             case PythonLexer.EOF:
@@ -130,11 +186,23 @@ export default abstract class PythonLexerBase extends Lexer {
     }
 
     // ===================== Leading‑Token Preprocessing =====================
-    // - initialize indent stack with a default 0 indentation length
-    // - hide leading NEWLINE(s)
-    // - insert leading INDENT if first statement is indented
+    // Handles BOM skipping, ENCODING token insertion, suppression of leading
+    // NEWLINE tokens, and validation of the first INDENT before normal token
+    // processing begins.
+
     private handleStartOfInput(): void {
+        // - initialize indent stack with a default 0 indentation length
+        // - skip BOM token
+        // - insert ENCODING token (if any)
+        // - hide leading NEWLINE(s)
+        // - insert leading INDENT if first statement is indented        
         this.indentationLengthStack.push(0); // this will never be popped off
+
+        if (this.curToken!.type === PythonLexer.BOM) {
+            this.setCurrentAndLookAheadTokens();
+        }
+        this.insertENCODINGtoken();
+
         while (this.curToken!.type !== PythonLexer.EOF) {
             if (this.curToken!.channel === Token.DEFAULT_CHANNEL) {
                 if (this.curToken!.type === PythonLexer.NEWLINE) {
@@ -151,6 +219,17 @@ export default abstract class PythonLexerBase extends Lexer {
         } // continue the processing of the EOF token with processCurrentToken()
     }
 
+    private insertENCODINGtoken(): void { // https://peps.python.org/pep-0263/
+        if (this.sourceEncoding === '') return;
+
+        const sourcePair = [this, this._input] as [TokenSource, CharStream];
+        const encodingToken: CommonToken = new CommonToken(sourcePair, PythonLexer.ENCODING, Token.HIDDEN_CHANNEL, /*start*/ 0, /*stop*/ 0);
+        encodingToken.text = this.sourceEncoding;
+        encodingToken.line = 0;
+        encodingToken.column = -1;
+        this.addPendingToken(encodingToken);
+    }
+
     private insertLeadingIndentToken(): void {
         if (this.previousPendingTokenType === PythonLexer.WS) {
             const prevToken: Token = this.pendingTokenQueue.at(-1)!; /* stack peek */
@@ -163,13 +242,31 @@ export default abstract class PythonLexerBase extends Lexer {
         }
     }
 
+    private processEndOfFromStatement(): void {
+        if (this.is_from) {
+            this.is_from = false;
+            this.is_from_future = false;
+            this.is_from_future_import = false;
+        }
+    }
+    private normalizePrintToken(): void {
+        if (this.has_from_future_import_print_function) {
+            // Replace the PRINT token with a NAME token so "print" can be parsed as a function call
+            this.createAndAddPendingToken(PythonLexer.NAME, "print", this.curToken!);
+        } else {
+            this.addPendingToken(this.curToken!); // the PRINT token is kept as is
+        }
+    }
+
     // ===================== Indentation Handling =====================
     // Processes NEWLINE tokens, computes indentation length from leading
     // whitespace, manages the INDENT/DEDENT stack, emits the appropriate
     // indentation tokens, and detects inconsistent mixing of tabs and spaces
 
     private handleNEWLINEtoken(): void {
-        if (this.openParenBracketBraceCount > 0) { // We're in an implicit line joining, ignore the current NEWLINE token
+        if (this.openParenBracketBraceCount == 0) {
+            this.processEndOfFromStatement();
+        } else if (this.openParenBracketBraceCount > 0) { // We're in an implicit line joining, ignore the current NEWLINE token
             this.hideAndAddPendingToken(this.curToken!);
             return;
         }
@@ -225,6 +322,33 @@ export default abstract class PythonLexerBase extends Lexer {
         }
     }
 
+    private getIndentationLength(indentText: string): number { // the indentText may contain spaces, tabs or form feeds
+        let length: number = 0;
+        for (let ch of indentText) {
+            switch (ch) {
+                case " ":
+                    this.wasSpaceIndentation = true;
+                    length += 1;
+                    break;
+                case "\t":
+                    this.wasTabIndentation = true;
+                    length += PythonLexerBase.TAB_LENGTH - (length % PythonLexerBase.TAB_LENGTH);
+                    break;
+                case "\f": // form feed
+                    length = 0;
+                    break;
+            }
+        }
+
+        if (this.wasTabIndentation && this.wasSpaceIndentation) {
+            if (!this.hasMixedIndentationBeenReported) {
+                this.hasMixedIndentationBeenReported = true;
+                length = PythonLexerBase.INVALID_LENGTH; // only for the first inconsistent indent
+            }
+        }
+        return length;
+    }
+
     // ===================== Trailing‑Token Finalization =====================
     // Handles end-of-input cleanup, including emission of remaining DEDENT tokens,
     // final NEWLINE normalization, and generation of the EOF token to properly
@@ -278,33 +402,6 @@ export default abstract class PythonLexerBase extends Lexer {
             this.lastPendingTokenTypeFromDefaultChannel = this.previousPendingTokenType;
         }
         this.pendingTokenQueue.push(token) /* .addLast(token) */;
-    }
-
-    private getIndentationLength(indentText: string): number { // the indentText may contain spaces, tabs or form feeds
-        let length: number = 0;
-        for (let ch of indentText) {
-            switch (ch) {
-                case " ":
-                    this.wasSpaceIndentation = true;
-                    length += 1;
-                    break;
-                case "\t":
-                    this.wasTabIndentation = true;
-                    length += PythonLexerBase.TAB_LENGTH - (length % PythonLexerBase.TAB_LENGTH);
-                    break;
-                case "\f": // form feed
-                    length = 0;
-                    break;
-            }
-        }
-
-        if (this.wasTabIndentation && this.wasSpaceIndentation) {
-            if (!this.hasMixedIndentationBeenReported) {
-                this.hasMixedIndentationBeenReported = true;
-                length = PythonLexerBase.INVALID_LENGTH; // only for the first inconsistent indent
-            }
-        }
-        return length;
     }
 
     // ===================== Error Reporting & Diagnostics =====================
