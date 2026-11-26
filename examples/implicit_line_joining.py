@@ -1,1 +1,2 @@
-../../../tiny_python/examples/implicit_line_joining.py
+print(10 +
+      5)

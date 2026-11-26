@@ -1,1 +1,4 @@
-../../../tiny_python/examples/print_1_to10.py
+i = 1
+while i <= 10:
+  print(i)
+  i = i + 1
