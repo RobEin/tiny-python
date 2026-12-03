@@ -27,7 +27,7 @@
 
 from collections import deque
 from typing import TextIO
-from antlr4 import Lexer, Token
+from antlr4 import InputStream, Lexer, Token
 from antlr4.Token import CommonToken
 import sys
 
@@ -35,36 +35,30 @@ class PythonLexerBase(Lexer):
     # The default encoding for Python 2 source files without an encoding declaration (PEP 263)
     DEFAULT_ENCODING: str = "ASCII"
 
-    _INVALID_LENGTH: Literal[-1] = -1
-    _ERR_TXT: Literal[" ERROR: "] = " ERROR: "
-    _TAB_LENGTH: Literal[8] = 8
+    _TAB_LENGTH: int = 8
+    _ERR_TXT: str = " ERROR: "
 
     def __init__(self, input_stream: InputStream, output: TextIO = sys.stdout):
         super().__init__(input_stream, output)
         self._init()
 
     def reset(self) -> None:
-        self._init()
         super().reset()
+        self._init()
 
     def _init(self) -> None:
-        self.source_encoding: str = ""
+        self._source_encoding: str = ""
         
         # Indentation handling
         self._indentation_length_stack: list[int] = []
-        self._pending_token_queue: deque[CommonToken] = deque()
 
-        # Last pending token types
+        # Queued tokens waiting to be emitted to the token stream
+        self._pending_token_queue: deque[CommonToken] = deque()
         self._previous_pending_token_type: int = 0
         self._last_pending_token_type_from_default_channel: int = 0
 
         # Parenthesis / bracket / brace counts
         self._open_paren_bracket_brace_count: int = 0
-
-        # Indentation diagnostics
-        self._was_space_indentation: bool = False
-        self._was_tab_indentation: bool = False
-        self._has_mixed_indentation_been_reported: bool = False
 
         # State flags for tracking a "from __future__ import ..." statement.
         self._is_from: bool = False
@@ -84,7 +78,7 @@ class PythonLexerBase(Lexer):
 
         :param encoding: The encoding (e.g., "utf-8"), or empty string to disable ENCODING token.
         """
-        self.source_encoding = encoding
+        self._source_encoding = encoding
 
     def nextToken(self) -> CommonToken:  # Reading the input stream until EOF is reached
         self._process_current_token()
@@ -148,7 +142,9 @@ class PythonLexerBase(Lexer):
         # - insert ENCODING token (if any)
         # - hide leading NEWLINE(s)
         # - insert leading INDENT if first statement is indented
-        self._indentation_length_stack.append(0)  # this will never be popped off
+
+        # The initial indentation length is never popped.
+        self._indentation_length_stack.append(0)
 
         if self._cur_token.type == self.BOM:
             self._set_current_and_look_ahead_tokens()
@@ -168,24 +164,27 @@ class PythonLexerBase(Lexer):
         # continue the processing of the EOF token with __process_current_token()
 
     def _insert_ENCODING_token(self) -> None:  # https://peps.python.org/pep-0263/
-        if not self.source_encoding:
+        if not self._source_encoding:
             return
 
-        source_pair = self._tokenFactorySourcePair
-        encoding_token: CommonToken = CommonToken(source_pair, self.ENCODING, Token.HIDDEN_CHANNEL, start=0, stop=0)
-        encoding_token.text = self.source_encoding
+        encoding_token: CommonToken = self._cur_token.clone()
+        encoding_token.type = self.ENCODING
+        encoding_token.channel = Token.HIDDEN_CHANNEL
+        encoding_token.stop = 0
+        encoding_token.start = 0
+        encoding_token.text = self._source_encoding
         encoding_token.line = 0
         encoding_token.column = -1
         self._add_pending_token(encoding_token)
 
     def _insert_leading_indent_token(self) -> None:
         if self._previous_pending_token_type == self.WS:
-            prev_token: CommonToken = self._pending_token_queue[-1]  # WS token
-            if self._get_indentation_length(prev_token.text) != 0: # there is an "indentation" before the first statement
+            prev_token: CommonToken = self._pending_token_queue[-1]  # stack peek, WS token
+            if self._get_indentation_length(prev_token.text) != 0:  # there is an "indentation" before the first statement
                 err_msg: str = "first statement indented"
                 self._report_lexer_error(err_msg)
-                # insert an INDENT token before the first statement to raise an 'unexpected indent' error later by the parser
-                self._create_and_add_pending_token(self.INDENT, PythonLexerBase._ERR_TXT + err_msg, self._cur_token)
+                # insert an INDENT token before the first statement to trigger an 'unexpected indent' error later in the parser
+                self._create_and_add_pending_token(self._cur_token, self.INDENT, PythonLexerBase._ERR_TXT + err_msg)
 
     def _process_end_of_from_statement(self) -> None:
         if self._is_from:
@@ -196,7 +195,7 @@ class PythonLexerBase(Lexer):
     def _normalize_print_token(self) -> None:
         if self._has_from_future_import_print_function:
             # Replace the PRINT token with a NAME token so "print" can be parsed as a function call
-            self._create_and_add_pending_token(self.NAME, "print", self._cur_token)
+            self._create_and_add_pending_token(self._cur_token, self.NAME, "print")
         else:
             self._add_pending_token(self._cur_token) # the PRINT token is kept as is
 
@@ -204,6 +203,7 @@ class PythonLexerBase(Lexer):
     # Processes NEWLINE tokens, computes indentation length from leading
     # whitespace, manages the INDENT/DEDENT stack, emits the appropriate
     # indentation tokens, and detects inconsistent mixing of tabs and spaces
+
     def _handle_NEWLINE_token(self) -> None:
         if self._open_paren_bracket_brace_count == 0:
             self._process_end_of_from_statement()
@@ -222,62 +222,55 @@ class PythonLexerBase(Lexer):
                 self._hide_and_add_pending_token(nl_token)  # ignore the NEWLINE token
                 if is_looking_ahead:
                     self._add_pending_token(self._cur_token)  # WS token
-            case other:
+            case _:
                 self._add_pending_token(nl_token)
-                if is_looking_ahead: # We're on a whitespace(s) followed by a statement
-                    indentation_length: int = 0 if self._la_token.type == Token.EOF else \
-                                                self._get_indentation_length(self._cur_token.text)
+                if is_looking_ahead:  # We're on a whitespace(s) followed by a statement
+                    self._add_pending_token(self._cur_token)  # WS token
+                    indentation_length: int = self._get_indentation_length(self._cur_token.text)
+                    self._insert_INDENT_or_DEDENT_token(indentation_length)  # may insert INDENT token or DEDENT token(s)
+                else:  # We're at a newline followed by a statement (there is no whitespace before the statement)
+                    self._insert_INDENT_or_DEDENT_token(0)  # may insert DEDENT token(s)
 
-                    if indentation_length != PythonLexerBase._INVALID_LENGTH:
-                        self._add_pending_token(self._cur_token)  # WS token
-                        self._insert_indent_or_dedent_token(indentation_length)  # may insert INDENT token or DEDENT token(s)
-                    else:
-                        self._report_error("inconsistent use of tabs and spaces in indentation")
-                else: # We're at a newline followed by a statement (there is no whitespace before the statement)
-                    self._insert_indent_or_dedent_token(0)  # may insert DEDENT token(s)
-
-    def _insert_indent_or_dedent_token(self, indent_length: int) -> None:
-        prev_indent_length: int = self._indentation_length_stack[-1]  # peek()
+    def _insert_INDENT_or_DEDENT_token(self, indent_length: int) -> None:
+        prev_indent_length: int = self._indentation_length_stack[-1]  # stack peek
         if indent_length > prev_indent_length:
-            self._create_and_add_pending_token(self.INDENT, None, self._la_token)
-            self._indentation_length_stack.append(indent_length)
-        else:
-            while indent_length < prev_indent_length:  # more than 1 DEDENT token may be inserted to the token stream
-                self._indentation_length_stack.pop()
-                prev_indent_length = self._indentation_length_stack[-1]  # peek()
-                if indent_length <= prev_indent_length:
-                    self._create_and_add_pending_token(self.DEDENT, None, self._la_token)
-                else:
-                    self._report_error("inconsistent dedent")
+            self._create_and_add_pending_token(self._la_token, self.INDENT, None)
+            self._indentation_length_stack.append(indent_length)  # stack push
+            return
 
-    def _get_indentation_length(self, indentText: str) -> int:  # the indentText may contain spaces, tabs or form feeds
+        while indent_length < prev_indent_length:  # more than 1 DEDENT token may be inserted to the token stream
+            self._indentation_length_stack.pop()
+            prev_indent_length = self._indentation_length_stack[-1]  # stack peek
+            if indent_length <= prev_indent_length:
+                self._create_and_add_pending_token(self._la_token, self.DEDENT, None)
+            else:
+                self._report_error("inconsistent dedent")
+
+    def _get_indentation_length(self, indent_text: str) -> int:  # the indent_text may contain spaces, tabs or form feeds
         length: int = 0
-        ch: str
-        for ch in indentText:
-            match ch:
-                case ' ':
-                    self._was_space_indentation = True
+        if self._la_token.type != Token.EOF:
+            for ch in indent_text:
+                if ch == ' ':  # space
                     length += 1
-                case '\t':
-                    self._was_tab_indentation = True
-                    length += PythonLexerBase._TAB_LENGTH - (length % PythonLexerBase._TAB_LENGTH)
-                case '\f': # form feed
+                elif ch == '\t':
+                    length += PythonLexerBase.TAB_LENGTH - (length % PythonLexerBase.TAB_LENGTH)
+                elif ch == '\f':  # form feed
                     length = 0
 
-        if self._was_tab_indentation and self._was_space_indentation:
-            if not self._has_mixed_indentation_been_reported:
-                self._has_mixed_indentation_been_reported = True
-                length = PythonLexerBase._INVALID_LENGTH  # only for the first inconsistent indent
         return length
+
+    # ===================== Trailing‑Token Finalization =====================
+    # Handles end-of-input cleanup, including emission of remaining DEDENT tokens,
+    # final NEWLINE normalization, and generation of the EOF token to properly
+    # terminate the logical token stream.
 
     def _insert_trailing_tokens(self) -> None:
         match self._last_pending_token_type_from_default_channel:
             case self.NEWLINE | self.DEDENT:
                 pass  # no trailing NEWLINE token is needed
-            case other:
-                # insert an extra trailing NEWLINE token that serves as the end of the last statement
-                self._create_and_add_pending_token(self.NEWLINE, None, self._la_token)  # _la_token is EOF
-        self._insert_indent_or_dedent_token(0)  # Now insert as much trailing DEDENT tokens as needed
+            case _:  # insert an extra trailing NEWLINE token that serves as the end of the last statement
+                self._create_and_add_pending_token(self._la_token, self.NEWLINE, None)  # _la_token is EOF
+        self._insert_INDENT_or_DEDENT_token(0)  # Now insert as much trailing DEDENT tokens as needed
 
     def _handle_EOF_token(self) -> None:
         if self._last_pending_token_type_from_default_channel > 0:
@@ -293,28 +286,38 @@ class PythonLexerBase(Lexer):
         original_token.channel = Token.HIDDEN_CHANNEL
         self._add_pending_token(original_token)
 
-    def _create_and_add_pending_token(self, ttype: int, text: str, original_token: CommonToken) -> None:
+    def _create_and_add_pending_token(self, original_token: CommonToken, token_type: int, token_text: list[str] | None) -> None:
         token: CommonToken = original_token.clone()
-        token.type  = ttype
+        token.type = token_type
         token.channel = Token.DEFAULT_CHANNEL
         token.stop = original_token.start - 1
-        token.text = "<" + self.symbolicNames[ttype] + ">" if text is None else \
-                        text
+        token.text = f"<{self.symbolicNames[token_type]}>" if token_text is None else token_text
 
         self._add_pending_token(token)
 
     def _add_pending_token(self, token: CommonToken) -> None:
-        # save the last pending token type because the _pending_token_queue list can be empty by the nextToken()
+        # save the last pending token type because the _pending_token_queue can be empty by the nextToken()
         self._previous_pending_token_type = token.type
         if token.channel == Token.DEFAULT_CHANNEL:
             self._last_pending_token_type_from_default_channel = self._previous_pending_token_type
         self._pending_token_queue.append(token)
 
+    # ===================== Error Reporting & Diagnostics =====================
+    # Provides consistent lexer-level error reporting, including generation of
+    # ERRORTOKEN instances, construction of human-readable diagnostic messages,
+    # and insertion of error markers into the token stream to ensure that the
+    # parser receives accurate context for recovery.
+
     def _report_lexer_error(self, err_msg: str) -> None:
-        self.getErrorListenerDispatch().syntaxError(self, self._cur_token.type, self._cur_token.line, self._cur_token.column, " LEXER" + PythonLexerBase._ERR_TXT + err_msg, None)
+        self.getErrorListenerDispatch().syntaxError(self, 
+                                                    self._cur_token.type, 
+                                                    self._cur_token.line, 
+                                                    self._cur_token.column, 
+                                                    " LEXER" + PythonLexerBase._ERR_TXT + err_msg, 
+                                                    None)
 
     def _report_error(self, err_msg: str) -> None:
         self._report_lexer_error(err_msg)
 
-        self._create_and_add_pending_token(self.ERRORTOKEN, PythonLexerBase._ERR_TXT + err_msg, self._la_token)
+        self._create_and_add_pending_token(self._la_token, self.ERRORTOKEN, PythonLexerBase._ERR_TXT + err_msg)
         # the ERRORTOKEN also triggers a parser error

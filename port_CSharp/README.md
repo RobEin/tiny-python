@@ -22,7 +22,7 @@
 antlr4 -Dlanguage=CSharp PythonLexer.g4
 antlr4 -Dlanguage=CSharp PythonParser.g4
 dotnet build
-dotnet run example.py --no-build
+dotnet run --no-build -- example.py
 ```
 
 

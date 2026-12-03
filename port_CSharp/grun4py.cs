@@ -5,9 +5,9 @@ using System.Text.RegularExpressions;
 /// <summary>
 /// GRUN (Grammar Unit Test) for Python
 /// </summary>
-public class Grun4py
+public static class Grun4py
 {
-    private static readonly string DEFAULT_ENCODING = PythonLexer.DEFAULT_ENCODING; // Python 2 = ASCII, Python 3 = utf-8
+    private static readonly string DEFAULT_ENCODING = PythonLexer.DEFAULT_ENCODING; // Python 2: ASCII, Python 3: utf-8
     private static readonly byte[] UTF8_BOM = [0xEF, 0xBB, 0xBF];
     private static readonly byte[] UTF32_BE_BOM = [0x00, 0x00, 0xFE, 0xFF];
     private static readonly byte[] UTF32_LE_BOM = [0xFF, 0xFE, 0x00, 0x00];
@@ -43,7 +43,7 @@ public class Grun4py
         // ASCII
         { "ascii", "us-ascii" },
         { "usascii", "us-ascii" },
-        { "ansiX341968", "us-ascii" },
+        { "ansix341968", "us-ascii" },
         { "cp367", "us-ascii" },
         // Deprecated alias
         { "binary", "iso-8859-1" },
@@ -51,21 +51,38 @@ public class Grun4py
 
     public static int Main(string[] args)
     {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance); // Enable support for legacy code-page encodings (e.g. KOI8-R)
+
         if (args.Length < 1)
         {
-            Console.Error.WriteLine("Error: Please provide an input file path");
+            Console.WriteLine(
+                "\n" +
+                "------------------------------\n" +
+                "USAGE:\n" +
+                "grun4py.exe filename.py\n" +
+                "or\n" +
+                "dotnet run filename.py\n" +
+                "\n" +
+                "------------------------------\n" +
+                "TOKEN OUTPUT FORMAT:\n" +
+                "[@TokenIndex,StartIndex:StopIndex='TokenText',<TokenName>,Channel,Line:Column]\n" +
+                "Channel is optional. Lines are 1-based; columns are 0-based.\n" +
+                "\n" +
+                "------------------------------"
+            );
             return 1;
         }
 
         string filePath = args[0];
-        
+
         try
         {
-            string encoding = DetectEncoding(filePath);
-            var input = CharStreams.fromPath(filePath, Encoding.GetEncoding(encoding));
+            var sourceEncoding = DetectEncoding(filePath);
+            var text = ReadFileWithEncoding(filePath, sourceEncoding);
+            var input = CharStreams.fromString(text);
 
             PythonLexer lexer = new(input);
-            lexer.SetEncoding(encoding); // generate ENCODING token
+            lexer.SetEncoding(sourceEncoding); // generate ENCODING token
 
             CommonTokenStream tokens = new(lexer);
             PythonParser parser = new(tokens);
@@ -87,6 +104,29 @@ public class Grun4py
         }
     }
 
+    private static string ReadFileWithEncoding(string filePath, string sourceEncoding)
+    {
+        // IMPORTANT: Decode the file using the detected source encoding before
+        // creating the ANTLR CharStream. This ensures that encoding errors are
+        // detected before lexical analysis and that the lexer receives decoded text.
+
+        try
+        {
+            var sourceTextEncoding = Encoding.GetEncoding(sourceEncoding
+                                                        , EncoderFallback.ExceptionFallback
+                                                        , DecoderFallback.ExceptionFallback);
+
+            var bytes = File.ReadAllBytes(filePath);
+            return sourceTextEncoding.GetString(bytes);
+        }
+        catch (Exception ex) when (ex is ArgumentException || ex is DecoderFallbackException)
+        {
+            throw new IOException($"Failed to decode file with encoding '{sourceEncoding}': {ex.Message}"
+                                , ex);
+
+        }
+    }
+
     // ---------- Token formatting ----------
 
     private static string FormatToken(IToken token)
@@ -97,8 +137,8 @@ public class Grun4py
             : PythonLexer.DefaultVocabulary.GetSymbolicName(token.Type);
 
         var channelName = token.Channel == TokenConstants.DefaultChannel
-            ? ""
-            : $"channel={PythonLexer.channelNames[token.Channel]},";
+			? ""
+			: $"channel={PythonLexer.channelNames[token.Channel]},";
 
         return $"[@{token.TokenIndex},{token.StartIndex}:{token.StopIndex}='{tokenText}',<{tokenName}>,{channelName}{token.Line}:{token.Column}]";
     }
@@ -116,12 +156,12 @@ public class Grun4py
 
     private static string DetectEncoding(string filePath)
     {
-        bool hasUTF8BOM = DetectUTF8BOM(filePath);
+        bool hasUTF8BOM = DetectBOM(filePath);
         string commentEncoding = DetectEncodingFromComments(filePath, hasUTF8BOM);
         return ResolveFinalEncoding(filePath, hasUTF8BOM, commentEncoding);
     }
 
-    private static bool DetectUTF8BOM(string filePath)
+    private static bool DetectBOM(string filePath)
     {
         byte[] buffer = new byte[MAX_BOM_LENGTH];
         using FileStream stream = File.OpenRead(filePath);
@@ -203,11 +243,15 @@ public class Grun4py
         if (string.IsNullOrEmpty(enc)) return enc;
 
         string normalized = enc
-            .ToLower()
+            .ToLowerInvariant()
             .Replace("_", "")
             .Replace("-", "")
-            .Replace(" ", "")
-            .RegexReplace(@"codec$", "");
+            .Replace(" ", "");
+
+        if (normalized.EndsWith("codec", StringComparison.Ordinal))
+        {
+            normalized = normalized[..^5];
+        }
 
         return ENCODING_MAP.TryGetValue(normalized, out var value)
              ? value
@@ -216,102 +260,23 @@ public class Grun4py
 
     private static string ResolveFinalEncoding(string filePath,
                                                bool hasUTF8_BOM,
-                                               string commentEncodingName)
+                                               string commentEncoding)
     {
-        bool hasConflict = !string.IsNullOrEmpty(commentEncodingName)
+        bool hasConflict = !string.IsNullOrEmpty(commentEncoding)
                            && hasUTF8_BOM
-                           && !IsUTF8(commentEncodingName);
+                           && !IsUTF8(commentEncoding);
         if (hasConflict)
         {
-            throw new IOException($"Encoding problem for '{Path.GetFileName(filePath)}': {Grun4py.DEFAULT_ENCODING} BOM");
+            throw new IOException($"Encoding conflict for '{Path.GetFileName(filePath)}': {Grun4py.DEFAULT_ENCODING} BOM");
         }
-        return string.IsNullOrEmpty(commentEncodingName) ? Grun4py.DEFAULT_ENCODING : commentEncodingName;
+        return string.IsNullOrEmpty(commentEncoding) ? Grun4py.DEFAULT_ENCODING : commentEncoding;
     }
 
     private static bool IsUTF8(string enc)
     {
-        return enc.Replace("-", "").Replace("_", "").Equals("utf8", StringComparison.CurrentCultureIgnoreCase);
+        return enc
+                .Replace("-", "")
+                .Replace("_", "")
+                .Equals("utf8", StringComparison.OrdinalIgnoreCase);
     }
 }
-
-// Extension method for regex replacement
-public static class StringExtensions
-{
-    public static string RegexReplace(this string input, string pattern, string replacement)
-    {
-        return Regex.Replace(input, pattern, replacement);
-    }
-}
-
-
-
-
-
-
-
-//using System.Text;
-//using Antlr4.Runtime;
-
-///// <summary>
-///// GRUN (Grammar Unit Test) for Python
-///// </summary>
-//public class Grun4py
-//{
-//    public static int Main(string[] args)
-//    {
-//        if (args.Length < 1)
-//        {
-//            Console.Error.WriteLine("Error: Please provide an input file path");
-//            return 1;
-//        }
-
-//        var filePath = args[0];
-//        try
-//        {
-//            var input = CharStreams.fromPath(filePath, Encoding.GetEncoding("utf-8"));
-//            PythonLexer lexer = new(input);
-//            CommonTokenStream tokens = new(lexer);
-//            PythonParser parser = new(tokens);
-
-//            tokens.Fill();
-//            foreach (IToken token in tokens.GetTokens())
-//            {
-//                Console.WriteLine(FormatToken(token));
-//            }
-
-//            parser.file_input();
-//            return parser.NumberOfSyntaxErrors;
-
-//        }
-//        catch (Exception ex)
-//        {
-//            Console.Error.WriteLine("Error: " + ex.Message);
-//            Console.Error.WriteLine(ex.StackTrace);
-//            return 1;
-//        }
-//    }
-
-//    // ---------- Token formatting ----------
-//    private static string FormatToken(IToken token)
-//    {
-//        var tokenText = EscapeSpecialChars(token.Text);
-//        var tokenName = token.Type == TokenConstants.EOF
-//            ? "EOF"
-//            : PythonLexer.DefaultVocabulary.GetSymbolicName(token.Type);
-
-//        var channelName = token.Channel == TokenConstants.DefaultChannel
-//            ? ""
-//            : $"channel={PythonLexer.channelNames[token.Channel]},";
-
-//        return $"[@{token.TokenIndex},{token.StartIndex}:{token.StopIndex}='{tokenText}',<{tokenName}>,{channelName}{token.Line}:{token.Column}]";
-//    }
-
-//    private static string EscapeSpecialChars(string text)
-//    {
-//        return text
-//            .Replace("\n", "\\n")
-//            .Replace("\r", "\\r")
-//            .Replace("\t", "\\t")
-//            .Replace("\f", "\\f");
-//    }
-//}

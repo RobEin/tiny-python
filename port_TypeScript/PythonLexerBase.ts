@@ -27,47 +27,38 @@ THE SOFTWARE.
  *
  */
 
-import { CharStream, Token, CommonToken, Lexer } from "antlr4";
+import { CharStream, Token, Lexer } from "antlr4";
 import PythonLexer from "./PythonLexer.js";
-import * as Collections from "typescript-collections";
-
-type TokenSource = object;
 
 export default abstract class PythonLexerBase extends Lexer {
     // default encoding name for Python 2 source files without an encoding declaration (PEP 263)
     public static readonly DEFAULT_ENCODING: string = "ASCII";
 
-    private static readonly INVALID_LENGTH: number = -1;
-    private static readonly ERR_TXT: string = " ERROR: ";
-    private static readonly TAB_LENGTH: number = 8;
+    private static readonly TAB_LENGTH = 8;
+    private static readonly ERR_TXT = " ERROR: ";
 
-    private sourceEncoding!: string;
-    
+    private sourceEncoding = "";
+
     // Indentation handling
-    private indentationLengthStack!: Collections.Stack<number>;
-    private pendingTokenQueue!: Array<Token>;
+    private indentationLengthStack: number[] = [];
 
-    // Last pending token types
-    private previousPendingTokenType!: number;
-    private lastPendingTokenTypeFromDefaultChannel!: number;
+    // Queued tokens waiting to be emitted to the token stream
+    private pendingTokenQueue: Token[] = [];
+    private previousPendingTokenType = 0;
+    private lastPendingTokenTypeFromDefaultChannel = 0;
 
     // Parenthesis / bracket / brace counts
-    private openParenBracketBraceCount!: number;
-
-    // Indentation diagnostics
-    private wasSpaceIndentation!: boolean;
-    private wasTabIndentation!: boolean;
-    private hasMixedIndentationBeenReported!: boolean;
+    private openParenBracketBraceCount = 0;
 
     // State flags for tracking a "from __future__ import ..." statement.
-    private is_from!: boolean;;
-    private is_from_future!: boolean;;
-    private is_from_future_import!: boolean;;
-    private has_from_future_import_print_function!: boolean;;
+    private is_from = false;
+    private is_from_future = false;
+    private is_from_future_import = false;
+    private has_from_future_import_print_function = false;
 
     // Current / lookahead tokens
-    private curToken: Token | undefined;
-    private laToken:  Token | undefined;
+    private curToken!: Token;
+    private laToken!:  Token;
 
     protected constructor(input: CharStream) {
         super(input);
@@ -75,26 +66,23 @@ export default abstract class PythonLexerBase extends Lexer {
     }
 
     public reset(): void {
-        this.init();
         super.reset();
+        this.init();
     }
 
     private init(): void {
         this.sourceEncoding = "";
-        this.indentationLengthStack = new Collections.Stack<number>();
+        this.indentationLengthStack = [];
         this.pendingTokenQueue = [];
         this.previousPendingTokenType = 0;
         this.lastPendingTokenTypeFromDefaultChannel = 0;
         this.openParenBracketBraceCount = 0;
-        this.wasSpaceIndentation = false;
-        this.wasTabIndentation = false;
-        this.hasMixedIndentationBeenReported = false;
         this.is_from = false;
         this.is_from_future = false;
         this.is_from_future_import = false;
         this.has_from_future_import_print_function = false;
-        this.curToken = undefined;
-        this.laToken = undefined;
+        this.curToken = null!;
+        this.laToken = null!;
     }
 
      /**
@@ -109,18 +97,18 @@ export default abstract class PythonLexerBase extends Lexer {
 
     public nextToken(): Token { // Reading the input stream until EOF is reached
         this.processCurrentToken();
-        return this.pendingTokenQueue.shift()! /* .pollFirst() */; // Add the queued token to the token stream
+        return this.pendingTokenQueue.shift() ?? this.getErrortoken(); /* .pollFirst() */; // Add the queued token to the token stream
     }
 
     private processCurrentToken(): void {
-        if (this.previousPendingTokenType === PythonLexer.EOF) return;
+        if (this.previousPendingTokenType === PythonLexer.EOF) { return };
 
         this.setCurrentAndLookAheadTokens();
-        if (this.indentationLengthStack.isEmpty()) { // We're at the first token
+        if (this.indentationLengthStack.length === 0) { // We're at the first token
             this.handleStartOfInput();
         }
 
-        switch (this.curToken!.type) {
+        switch (this.curToken.type) {
             case PythonLexer.NEWLINE:
                 this.handleNEWLINEtoken();
                 break;
@@ -128,21 +116,21 @@ export default abstract class PythonLexerBase extends Lexer {
             case PythonLexer.LSQB:
             case PythonLexer.LBRACE:
                 this.openParenBracketBraceCount++;
-                this.addPendingToken(this.curToken!);
+                this.addPendingToken(this.curToken);
                 break;
             case PythonLexer.RPAR:
             case PythonLexer.RSQB:
             case PythonLexer.RBRACE:
                 this.openParenBracketBraceCount--;
-                this.addPendingToken(this.curToken!);
+                this.addPendingToken(this.curToken);
                 break;
             case PythonLexer.NAME:
-                if (this.is_from_future_import && this.curToken!.text === "print_function") {
+                if (this.is_from_future_import && this.curToken.text === "print_function") {
                     this.has_from_future_import_print_function = true;
-                } else if (this.is_from && this.curToken!.text === "__future__") {
+                } else if (this.is_from && this.curToken.text === "__future__") {
                     this.is_from_future = true;
                 }
-                this.addPendingToken(this.curToken!);
+                this.addPendingToken(this.curToken);
                 break;
             case PythonLexer.PRINT:
                 this.normalizePrintToken();
@@ -151,36 +139,36 @@ export default abstract class PythonLexerBase extends Lexer {
                 if (!this.has_from_future_import_print_function) {
                     this.is_from = true;
                 }
-                this.addPendingToken(this.curToken!);
+                this.addPendingToken(this.curToken);
                 break;
             case PythonLexer.IMPORT:
                 if (this.is_from_future) {
                     this.is_from_future_import = true;
                 }
-                this.addPendingToken(this.curToken!);
+                this.addPendingToken(this.curToken);
                 break;
             case PythonLexer.SEMI:
                 this.processEndOfFromStatement();
-                this.addPendingToken(this.curToken!);
+                this.addPendingToken(this.curToken);
                 break;
             case PythonLexer.ERRORTOKEN:
-                this.reportLexerError(`token recognition error at: "${this.curToken!.text}"`);
-                this.addPendingToken(this.curToken!);
+                this.reportLexerError(`token recognition error at: "${this.curToken.text}"`);
+                this.addPendingToken(this.curToken);
                 break;
             case PythonLexer.EOF:
                 this.handleEOFtoken();
                 break;
             default:
-                this.addPendingToken(this.curToken!);
+                this.addPendingToken(this.curToken);
         }
     }
 
     private setCurrentAndLookAheadTokens(): void {
-        this.curToken = this.laToken == undefined
+        this.curToken = this.laToken == null
             ? super.nextToken()
             : this.laToken;
 
-        this.laToken = this.curToken!.type === PythonLexer.EOF
+        this.laToken = this.curToken.type === PythonLexer.EOF
             ? this.curToken
             : super.nextToken();
     }
@@ -195,25 +183,27 @@ export default abstract class PythonLexerBase extends Lexer {
         // - skip BOM token
         // - insert ENCODING token (if any)
         // - hide leading NEWLINE(s)
-        // - insert leading INDENT if first statement is indented        
-        this.indentationLengthStack.push(0); // this will never be popped off
+        // - insert leading INDENT if first statement is indented    
+        
+        // The initial indentation length is never popped.
+        this.indentationLengthStack.push(0);
 
-        if (this.curToken!.type === PythonLexer.BOM) {
+        if (this.curToken.type === PythonLexer.BOM) {
             this.setCurrentAndLookAheadTokens();
         }
         this.insertENCODINGtoken();
 
-        while (this.curToken!.type !== PythonLexer.EOF) {
-            if (this.curToken!.channel === Token.DEFAULT_CHANNEL) {
-                if (this.curToken!.type === PythonLexer.NEWLINE) {
+        while (this.curToken.type !== PythonLexer.EOF) {
+            if (this.curToken.channel === Token.DEFAULT_CHANNEL) {
+                if (this.curToken.type === PythonLexer.NEWLINE) {
                     // all the NEWLINE tokens must be ignored before the first statement
-                    this.hideAndAddPendingToken(this.curToken!);
+                    this.hideAndAddPendingToken(this.curToken);
                 } else { // We're at the first statement
                     this.insertLeadingIndentToken();
                     return; // continue the processing of the current token with processCurrentToken()
                 }
             } else {
-                this.addPendingToken(this.curToken!); // it can be WS, EXPLICIT_LINE_JOINING or COMMENT token
+                this.addPendingToken(this.curToken); // it can be WS, EXPLICIT_LINE_JOINING or COMMENT token
             }
             this.setCurrentAndLookAheadTokens();
         } // continue the processing of the EOF token with processCurrentToken()
@@ -222,8 +212,11 @@ export default abstract class PythonLexerBase extends Lexer {
     private insertENCODINGtoken(): void { // https://peps.python.org/pep-0263/
         if (this.sourceEncoding === '') return;
 
-        const sourcePair = [this, this._input] as [TokenSource, CharStream];
-        const encodingToken: CommonToken = new CommonToken(sourcePair, PythonLexer.ENCODING, Token.HIDDEN_CHANNEL, /*start*/ 0, /*stop*/ 0);
+        const encodingToken: Token = this.curToken.clone();
+        encodingToken.type = PythonLexer.ENCODING;
+        encodingToken.channel = Token.HIDDEN_CHANNEL;
+        encodingToken.start = 0;
+        encodingToken.stop = 0;
         encodingToken.text = this.sourceEncoding;
         encodingToken.line = 0;
         encodingToken.column = -1;
@@ -232,12 +225,12 @@ export default abstract class PythonLexerBase extends Lexer {
 
     private insertLeadingIndentToken(): void {
         if (this.previousPendingTokenType === PythonLexer.WS) {
-            const prevToken: Token = this.pendingTokenQueue.at(-1)!; /* stack peek */
-            if (this.getIndentationLength(prevToken!.text) !== 0) { // there is an "indentation" before the first statement
+            const prevToken: Token = this.pendingTokenQueue.at(-1) ?? this.getErrortoken(); /* stack peek */ // WS token
+            if (this.getIndentationLength(prevToken.text) !== 0) { // there is an "indentation" before the first statement
                 const errMsg: string = "first statement indented";
                 this.reportLexerError(errMsg);
-                // insert an INDENT token before the first statement to raise an 'unexpected indent' error later by the parser
-                this.createAndAddPendingToken(PythonLexer.INDENT, PythonLexerBase.ERR_TXT + errMsg, this.curToken!);
+                // insert an INDENT token before the first statement to trigger an 'unexpected indent' error later in the parser
+                this.createAndAddPendingToken(this.curToken, PythonLexer.INDENT, PythonLexerBase.ERR_TXT + errMsg);
             }
         }
     }
@@ -252,9 +245,9 @@ export default abstract class PythonLexerBase extends Lexer {
     private normalizePrintToken(): void {
         if (this.has_from_future_import_print_function) {
             // Replace the PRINT token with a NAME token so "print" can be parsed as a function call
-            this.createAndAddPendingToken(PythonLexer.NAME, "print", this.curToken!);
+            this.createAndAddPendingToken(this.curToken, PythonLexer.NAME, "print");
         } else {
-            this.addPendingToken(this.curToken!); // the PRINT token is kept as is
+            this.addPendingToken(this.curToken); // the PRINT token is kept as is
         }
     }
 
@@ -267,37 +260,30 @@ export default abstract class PythonLexerBase extends Lexer {
         if (this.openParenBracketBraceCount == 0) {
             this.processEndOfFromStatement();
         } else if (this.openParenBracketBraceCount > 0) { // We're in an implicit line joining, ignore the current NEWLINE token
-            this.hideAndAddPendingToken(this.curToken!);
+            this.hideAndAddPendingToken(this.curToken);
             return;
         }
 
-        const nlToken: Token = this.curToken?.clone()!; // save the current NEWLINE token
-        const isLookingAhead: boolean = this.laToken!.type === PythonLexer.WS;
+        const nlToken: Token = this.curToken.clone(); // save the current NEWLINE token
+        const isLookingAhead: boolean = this.laToken.type === PythonLexer.WS;
         if (isLookingAhead) {
             this.setCurrentAndLookAheadTokens(); // set the next two tokens
         }
 
-        switch (this.laToken!.type) {
+        switch (this.laToken.type) {
             case PythonLexer.NEWLINE: // We're before a blank line
             case PythonLexer.COMMENT: // We're before a comment
                 this.hideAndAddPendingToken(nlToken);
                 if (isLookingAhead) {
-                    this.addPendingToken(this.curToken!); // WS token
+                    this.addPendingToken(this.curToken); // WS token
                 }
                 break;
             default:
                 this.addPendingToken(nlToken);
                 if (isLookingAhead) { // We're on whitespace(s) followed by a statement
-                    const indentationLength: number = this.laToken!.type === PythonLexer.EOF ?
-                        0 :
-                        this.getIndentationLength(this.curToken!.text);
-
-                    if (indentationLength !== PythonLexerBase.INVALID_LENGTH) {
-                        this.addPendingToken(this.curToken!); // WS token
-                        this.insertIndentOrDedentToken(indentationLength); // may insert INDENT token or DEDENT token(s)
-                    } else {
-                        this.reportError("inconsistent use of tabs and spaces in indentation");
-                    }
+                    this.addPendingToken(this.curToken); // WS token
+                    const indentationLength = this.getIndentationLength(this.curToken.text);
+                    this.insertIndentOrDedentToken(indentationLength); // may insert INDENT token or DEDENT token(s)
                 } else { // We're at a newline followed by a statement (there is no whitespace before the statement)
                     this.insertIndentOrDedentToken(0); // may insert DEDENT token(s)
                 }
@@ -305,45 +291,40 @@ export default abstract class PythonLexerBase extends Lexer {
     }
 
     private insertIndentOrDedentToken(indentLength: number): void {
-        let prevIndentLength: number = this.indentationLengthStack.peek()!;
-        if (indentLength > prevIndentLength) {
-            this.createAndAddPendingToken(PythonLexer.INDENT, null, this.laToken!);
+        let previousIndentLength: number = this.indentationLengthStack.at(-1) ?? 0; // peek
+        if (indentLength > previousIndentLength) {
+            this.createAndAddPendingToken(this.laToken, PythonLexer.INDENT, null);
             this.indentationLengthStack.push(indentLength);
-        } else {
-            while (indentLength < prevIndentLength) { // more than 1 DEDENT token may be inserted to the token stream
-                this.indentationLengthStack.pop();
-                prevIndentLength = this.indentationLengthStack.peek()!;
-                if (indentLength <= prevIndentLength) {
-                    this.createAndAddPendingToken(PythonLexer.DEDENT, null, this.laToken!);
-                } else {
-                    this.reportError("inconsistent dedent");
-                }
+            return;
+        }
+
+        while (indentLength < previousIndentLength) { // more than 1 DEDENT token may be inserted to the token stream
+            this.indentationLengthStack.pop();
+            previousIndentLength = this.indentationLengthStack.at(-1) ?? 0; // peek
+            if (indentLength <= previousIndentLength) {
+                this.createAndAddPendingToken(this.laToken, PythonLexer.DEDENT, null);
+            } else {
+                this.reportError("inconsistent dedent");
             }
         }
     }
 
     private getIndentationLength(indentText: string): number { // the indentText may contain spaces, tabs or form feeds
         let length: number = 0;
-        for (let ch of indentText) {
-            switch (ch) {
-                case " ":
-                    this.wasSpaceIndentation = true;
-                    length += 1;
-                    break;
-                case "\t":
-                    this.wasTabIndentation = true;
-                    length += PythonLexerBase.TAB_LENGTH - (length % PythonLexerBase.TAB_LENGTH);
-                    break;
-                case "\f": // form feed
-                    length = 0;
-                    break;
-            }
-        }
 
-        if (this.wasTabIndentation && this.wasSpaceIndentation) {
-            if (!this.hasMixedIndentationBeenReported) {
-                this.hasMixedIndentationBeenReported = true;
-                length = PythonLexerBase.INVALID_LENGTH; // only for the first inconsistent indent
+        if (this.laToken.type !== PythonLexer.EOF) {
+            for (const ch of indentText) {
+                switch (ch) {
+                    case ' ': // space
+                        length ++;
+                        break;
+                    case '\t':
+                        length += PythonLexerBase.TAB_LENGTH - (length % PythonLexerBase.TAB_LENGTH);
+                        break;
+                    case '\f': // form feed
+                        length = 0;
+                        break;
+                }
             }
         }
         return length;
@@ -353,7 +334,7 @@ export default abstract class PythonLexerBase extends Lexer {
     // Handles end-of-input cleanup, including emission of remaining DEDENT tokens,
     // final NEWLINE normalization, and generation of the EOF token to properly
     // terminate the logical token stream.
-    
+
     private insertTrailingTokens(): void {
         switch (this.lastPendingTokenTypeFromDefaultChannel) {
             case PythonLexer.NEWLINE:
@@ -361,7 +342,7 @@ export default abstract class PythonLexerBase extends Lexer {
                 break; // no trailing NEWLINE token is needed
             default:
                 // insert an extra trailing NEWLINE token that serves as the end of the last statement
-                this.createAndAddPendingToken(PythonLexer.NEWLINE, null, this.laToken!); // laToken is EOF
+                this.createAndAddPendingToken(this.laToken, PythonLexer.NEWLINE, null); // laToken is EOF
         }
         this.insertIndentOrDedentToken(0); // Now insert as much trailing DEDENT tokens as needed
     }
@@ -371,32 +352,38 @@ export default abstract class PythonLexerBase extends Lexer {
             // there was a statement in the input (leading NEWLINE tokens are hidden)
             this.insertTrailingTokens();
         }
-        this.addPendingToken(this.curToken!);
+        this.addPendingToken(this.curToken);
     }
 
     // ===================== Pending‑Token Management =====================
     // Manages the queue of pending tokens, including emission of normal and hidden
     // tokens, preserving correct output order for the token stream.
-    
+
     private hideAndAddPendingToken(originalToken: Token): void {
         originalToken.channel = Token.HIDDEN_CHANNEL;
         this.addPendingToken(originalToken);
     }
 
-    private createAndAddPendingToken(type: number, text: string | null, originalToken: Token): void {
+    private createAndAddPendingToken(originalToken: Token, tokenType: number, tokenText: string | null): void {
         const token: Token = originalToken.clone();
-        token.type = type;
+        token.type = tokenType;
         token.channel = Token.DEFAULT_CHANNEL;
         token.stop = originalToken.start - 1;
-        token.text = text == null ?
-            `<${this.getSymbolicNames()[type]}>` :
-            text;
+        token.text = tokenText ?? `<${PythonLexer.symbolicNames[tokenType] ?? ""}>`;
 
         this.addPendingToken(token);
     }
 
+    private getErrortoken(): Token {
+        const errorToken: Token = this.curToken.clone();
+        errorToken.type = PythonLexer.ERRORTOKEN;
+        errorToken.channel = Token.DEFAULT_CHANNEL;
+        errorToken.text = "ERROR";
+        return errorToken;
+    }
+
     private addPendingToken(token: Token): void {
-        // save the last pending token type because the pendingTokenQueue linked list can be empty by the nextToken()
+        // save the last pending token type because the pendingTokenQueue can be empty by the nextToken()
         this.previousPendingTokenType = token.type;
         if (token.channel === Token.DEFAULT_CHANNEL) {
             this.lastPendingTokenTypeFromDefaultChannel = this.previousPendingTokenType;
@@ -411,13 +398,13 @@ export default abstract class PythonLexerBase extends Lexer {
     // parser receives accurate context for recovery.
 
     private reportLexerError(errMsg: string): void {
-        this.getErrorListener().syntaxError(this, this.curToken!.type, this.curToken!.line, this.curToken!.column, " LEXER" + PythonLexerBase.ERR_TXT + errMsg, undefined);
+        this.getErrorListener().syntaxError(this, this.curToken.type, this.curToken.line, this.curToken.column, " LEXER" + PythonLexerBase.ERR_TXT + errMsg, undefined);
     }
 
     private reportError(errMsg: string): void {
         this.reportLexerError(errMsg);
 
-        this.createAndAddPendingToken(PythonLexer.ERRORTOKEN, PythonLexerBase.ERR_TXT + errMsg, this.laToken!);
-        // the ERRORTOKEN also triggers a parser error
+        this.createAndAddPendingToken(this.laToken, PythonLexer.ERRORTOKEN, PythonLexerBase.ERR_TXT + errMsg);
+        // the ERRORTOKEN also triggers a parser error 
     }
 }
