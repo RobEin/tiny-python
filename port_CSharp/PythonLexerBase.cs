@@ -122,7 +122,7 @@ public abstract class PythonLexerBase : Lexer
 
     private void ProcessCurrentToken()
     {
-        if (this.previousPendingTokenType == TokenConstants.EOF) return;
+        if (this.previousPendingTokenType == TokenConstants.EOF) { return; }
 
         this.SetCurrentAndLookAheadTokens();
         if (this.indentationLengthStack.Count == 0) // We're at the first token
@@ -246,7 +246,7 @@ public abstract class PythonLexerBase : Lexer
 
     private void InsertENCODINGtoken() // https://peps.python.org/pep-0263/
     {
-        if (this.sourceEncoding == string.Empty) return;
+        if (this.sourceEncoding == string.Empty) { return; }
 
         var encodingToken = new CommonToken(this.curToken);
         encodingToken.Type = PythonLexer.ENCODING;

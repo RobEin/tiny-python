@@ -210,7 +210,7 @@ export default abstract class PythonLexerBase extends Lexer {
     }
 
     private insertENCODINGtoken(): void { // https://peps.python.org/pep-0263/
-        if (this.sourceEncoding === '') return;
+        if (this.sourceEncoding === '') { return; }
 
         const encodingToken: Token = this.curToken.clone();
         encodingToken.type = PythonLexer.ENCODING;

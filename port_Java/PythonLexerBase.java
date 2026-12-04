@@ -107,7 +107,9 @@ public abstract class PythonLexerBase extends Lexer {
     }
 
     private void processCurrentToken() {
-        if (this.previousPendingTokenType == Token.EOF) return;
+        if (this.previousPendingTokenType == Token.EOF) {
+            return;
+        }
 
         this.setCurrentAndLookAheadTokens();
         if (this.indentationLengthStack.isEmpty()) { // We're at the first token
@@ -215,7 +217,9 @@ public abstract class PythonLexerBase extends Lexer {
     }
 
     private void insertENCODINGtoken() { // https://peps.python.org/pep-0263/
-        if (this.sourceEncoding.isEmpty()) return;
+        if (this.sourceEncoding.isEmpty()) {
+            return;
+        }
 
         final CommonToken encodingToken = new CommonToken(this.curToken);
         encodingToken.setType(PythonLexer.ENCODING);
