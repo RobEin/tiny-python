@@ -378,10 +378,10 @@ public abstract class PythonLexerBase : Lexer
         {
             switch (ch)
             {
-                case ' ':
+                case ' ': // sapce
                     length++;
                     break;
-                case '\t':
+                case '\t': // tab
                     length += PythonLexerBase.TAB_LENGTH - (length % PythonLexerBase.TAB_LENGTH);
                     break;
                 case '\f': // form feed

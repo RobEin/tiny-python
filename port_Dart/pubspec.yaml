@@ -1,0 +1,8 @@
+name: grun4py
+
+environment:
+  sdk: ^3.14.1
+
+dependencies:
+  antlr4: 4.13.2
+  charset: ^2.0.1
