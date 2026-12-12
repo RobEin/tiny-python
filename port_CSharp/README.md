@@ -1,32 +1,28 @@
-# C# port
+## C# port
 
-##
 
-#### Prerequisites:
+### Prerequisites:
 
-- Installed [ANTLR4-tools](https://github.com/antlr/antlr4/blob/master/doc/getting-started.md#getting-started-the-easy-way-using-antlr4-tools)
-- Installed [.NET 11.0](https://dotnet.microsoft.com/en-us/download)
+- [ANTLR4-tools](https://github.com/antlr/antlr4/blob/master/doc/getting-started.md#getting-started-the-easy-way-using-antlr4-tools)
+- [.NET 11 SDK](https://dotnet.microsoft.com/en-us/download)
  
 
-#### Command line example for Windows:
+### Command line example (Linux / Windows):
 
-- first create a C# project called grun4py then copy the two grammar files and example.py to this directory    (the [current ANTLR C# Runtime](https://www.nuget.org/packages/antlr4.runtime.standard/) version is 4.13.1):
+First, create a C# console project called grun4py in the current directory and add the ANTLR C# runtime ([version 4.13.1](https://www.nuget.org/packages/antlr4.runtime.standard/)):
 ```bash
-    dotnet new console -o . -n grun4py -f net11.0
-    del program.cs
-    dotnet add package Antlr4.Runtime.Standard --version 4.13.1
+dotnet new console -o . -n grun4py -f net11.0
+dotnet add package Antlr4.Runtime.Standard --version 4.13.1
 ```
 
-```bash
-    copy ..\*.g4
-    copy ..\example.py
-```
+Make sure that the two grammar files and example.py are in the parent directory.
+Delete the generated Program.cs file, then run the following commands:
 
 ```bash
-antlr4 -Dlanguage=CSharp PythonLexer.g4
-antlr4 -Dlanguage=CSharp PythonParser.g4
+antlr4 -Dlanguage=CSharp -Xexact-output-dir -o . ../PythonLexer.g4
+antlr4 -Dlanguage=CSharp -Xexact-output-dir -o . ../PythonParser.g4
 dotnet build
-dotnet run --no-build -- example.py
+dotnet run --no-build -- ../example.py
 ```
 
 

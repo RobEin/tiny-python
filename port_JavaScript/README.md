@@ -1,39 +1,29 @@
-# JavaScript port
+## JavaScript port
 
-##
 
-#### Prerequisites:
+### Prerequisites:
 
-- Installed [ANTLR4-tools](https://github.com/antlr/antlr4/blob/master/doc/getting-started.md#getting-started-the-easy-way-using-antlr4-tools)
-- Installed [Node.js](https://nodejs.org/en/download/package-manager)
+- [ANTLR4-tools](https://github.com/antlr/antlr4/blob/master/doc/getting-started.md#getting-started-the-easy-way-using-antlr4-tools)
+- [Node.js](https://nodejs.org/en/download/package-manager)
  
 
-#### Command line example for Node.js:
+### Command-line example (Linux / Windows):
 
-- first download the necessary node modules and set the ```type``` field in the ```package.json``` then copy the two grammar files and example.py to this directory:
+First, install the required dependencies and configure the project to use ES modules:
 ```bash
-    npm install antlr4
-    npm install iconv-lite
-    npm install webpack
-    npm pkg set type=module
+npm install antlr4
+npm install iconv-lite
+npm pkg set type=module
 ```
 
-Linux:
-```bash
-    cp ../*.g4
-    cp ../example.py
-```
+Make sure that the two grammar files and example.py are in the parent directory.
+Generate the lexer and parser, then run the program:
 
-Windows:
-```bash
-    copy ..\*.g4
-    copy ..\example.py
-```
 
 ```bash
-antlr4 -Dlanguage=JavaScript PythonLexer.g4
-antlr4 -Dlanguage=JavaScript PythonParser.g4
-node grun4py.js example.py
+antlr4 -Dlanguage=JavaScript -Xexact-output-dir -o . ../PythonLexer.g4
+antlr4 -Dlanguage=JavaScript -Xexact-output-dir -o . ../PythonParser.g4
+node grun4py.js ../example.py
 ```
 
 

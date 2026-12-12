@@ -1,44 +1,33 @@
-# TypeScript port
+## TypeScript port
 
-## 
 
-#### Prerequisites:
 
-- Installed [ANTLR4-tools](https://github.com/antlr/antlr4/blob/master/doc/getting-started.md#getting-started-the-easy-way-using-antlr4-tools)
-- Installed [Node.js](https://nodejs.org/en/download/package-manager)
+### Prerequisites:
+
+- [ANTLR4-tools](https://github.com/antlr/antlr4/blob/master/doc/getting-started.md#getting-started-the-easy-way-using-antlr4-tools)
+- [Node.js](https://nodejs.org/en/download/package-manager)
  
 
-#### Command line example:
 
-- first download the necessary node modules and create the ```tsconfig.json``` then copy the two grammar files and example.py to this directory:
+### Command line example (Linux / Windows):
+
+First, install the required dependencies and create the tsconfig.json file:
 ```bash
-    npm install typescript
-    npm install typescript-collections
-    npm install iconv-lite
-    npm install antlr4
-    npm install webpack
-    npm install --save-dev @types/node
-    npx tsc --init --module commonjs --types node --exactOptionalPropertyTypes false --verbatimModuleSyntax false --esModuleInterop true
-
+npm install antlr4 iconv-lite typescript-collections
+npm install --save-dev typescript @types/node
+npm pkg set type=commonjs
+npx tsc --init --module commonjs --types node --exactOptionalPropertyTypes false --verbatimModuleSyntax false --esModuleInterop true
 ```
 
-Linux:
-```bash
-    cp ../*.g4
-    cp ../example.py
-```
+Make sure that the two grammar files and example.py are in the parent directory.
+Generate the lexer and parser, compile the TypeScript source files, and run the program:
 
-Windows:
-```bash
-    copy ..\*.g4
-    copy ..\example.py
-```
 
 ```bash
-antlr4 -Dlanguage=TypeScript PythonLexer.g4
-antlr4 -Dlanguage=TypeScript PythonParser.g4
+antlr4 -Dlanguage=TypeScript -Xexact-output-dir -o . ../PythonLexer.g4
+antlr4 -Dlanguage=TypeScript -Xexact-output-dir -o . ../PythonParser.g4
 npx tsc
-node grun4py.js example.py
+node grun4py.js ../example.py
 ```
 
 

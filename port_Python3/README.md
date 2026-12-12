@@ -1,36 +1,34 @@
-# Python 3 port
+## Python 3 port
 
-## 
+ 
 
-#### Prerequisites:
+### Prerequisites:
 
-- Installed [ANTLR4-tools](https://github.com/antlr/antlr4/blob/master/doc/getting-started.md#getting-started-the-easy-way-using-antlr4-tools)
-- Installed [Python 3](https://www.python.org/downloads/)
-- Installed [ANTLR4 Python 3 runtime](https://pypi.org/project/antlr4-python3-runtime/)
+- [ANTLR4-tools](https://github.com/antlr/antlr4/blob/master/doc/getting-started.md#getting-started-the-easy-way-using-antlr4-tools)
+- [Python 3](https://www.python.org/downloads/)
 
 
-#### Command line example:
+### Command line example (Linux / Windows):
 
-- first copy the two grammar files and the example.py to this directory:
-
-Linux:
+First, install the ANTLR4 Python 3 runtime ([version 4.13.2](https://pypi.org/project/antlr4-python3-runtime/)):
 ```bash
-    cp ../*.g4
-    cp ../example.py
+python -m pip install antlr4-python3-runtime==4.13.2
 ```
 
-Windows:
-```bash
-    copy ..\*.g4
-    copy ..\example.py
-```
+Make sure that the two grammar files and example.py are in the parent directory.
+Generate the lexer and parser, then run the program:
 
 ```bash
-antlr4 -Dlanguage=Python3 PythonLexer.g4
-antlr4 -Dlanguage=Python3 PythonParser.g4
-python grun4py.py example.py
-pygrun --tree Python file_input example.py
+antlr4 -Dlanguage=Python3 -Xexact-output-dir -o . ../PythonLexer.g4
+antlr4 -Dlanguage=Python3 -Xexact-output-dir -o . ../PythonParser.g4
+python grun4py.py ../example.py
 ```
+
+- Optionally, display the parse tree in text format:
+
+```bash
+pygrun --tree Python file_input ../example.py
+``` 
 
 
 #### Related link:

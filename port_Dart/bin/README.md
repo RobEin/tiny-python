@@ -1,33 +1,29 @@
-# Dart port
-
-##
-
-#### Prerequisites:
-
-- Installed [ANTLR4-tools](https://github.com/antlr/antlr4/blob/master/doc/getting-started.md#getting-started-the-easy-way-using-antlr4-tools)
-- Installed [Dart](https://dart.dev/get-dart) 
+## Dart port
 
 
-#### Command line example:
+### Prerequisites:
 
-- first copy the two grammar files and the example.py to this directory:
+- [ANTLR4-tools](https://github.com/antlr/antlr4/blob/master/doc/getting-started.md#getting-started-the-easy-way-using-antlr4-tools)
+- [Dart](https://dart.dev/get-dart) 
 
-Linux:
+
+### Command line example (Linux / Windows):
+
+Run the following commands from the bin directory of the Dart port.
+First, download the required dependencies:
+
 ```bash
-    cp ../../*.g4
-    cp ../../example.py
+dart pub get
 ```
 
-Windows:
-```bash
-    copy ..\..\*.g4
-    copy ..\..\example.py
-```
+Make sure that the two grammar files and example.py are located two directory levels above the current directory.
+Generate the lexer and parser, then run the program:
+
 
 ```bash
-antlr4 -Dlanguage=Dart PythonLexer.g4
-antlr4 -Dlanguage=Dart PythonParser.g4
-dart grun4py.dart example.py
+antlr4 -Dlanguage=Dart -Xexact-output-dir -o . ../../PythonLexer.g4
+antlr4 -Dlanguage=Dart -Xexact-output-dir -o . ../../PythonParser.g4
+dart run grun4py.dart ../../example.py
 ```
 
  
