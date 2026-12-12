@@ -1,5 +1,5 @@
-# Tiny Python &nbsp; [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-A considerably stripped down Python grammar for a starter Python (or a Python-like) parser or even for educational purposes. 
+## Tiny Python &nbsp; [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+A significantly simplified Python grammar designed as a starting point for developing a Python or Python-like parser, or for educational purposes. 
 
 The ANTLR4 parser grammar is based on the last "traditional" [Python 3.8 grammar](https://docs.python.org/3.8/reference/grammar.html) which not yet written in [PEG](https://peps.python.org/pep-0617/).
 
@@ -17,6 +17,6 @@ The ANTLR4 parser grammar is based on the last "traditional" [Python 3.8 grammar
 
 [ANTLR4 parser for Python 2.7.18](https://github.com/RobEin/ANTLR4-parser-for-Python-2.7.18)
 
-[ANTLR4 parser for Python 3.8](https://github.com/RobEin/ANTLR4-parser-for-Python-3.8)
+[ANTLR4 parser for Python 3.8](https://github.com/RobEin/ANTLR4-parser-for-Python-3.8.20)
 
 [ANTLR4 Python parser based on the official PEG grammar](https://github.com/RobEin/ANTLR4-Python-parser-by-PEG)
