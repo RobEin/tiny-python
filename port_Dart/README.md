@@ -9,7 +9,7 @@
 
 ### Command line example (Linux / Windows):
 
-Run the following commands from the bin directory of the Dart port.
+Run the following commands from this directory.
 First, download the required dependencies:
 
 ```bash
