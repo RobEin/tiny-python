@@ -21,9 +21,8 @@ Generate the lexer and parser, then run the program:
 
 
 ```bash
-antlr4 -Dlanguage=Dart -Xexact-output-dir -o . ../../PythonLexer.g4
-antlr4 -Dlanguage=Dart -Xexact-output-dir -o . ../../PythonParser.g4
-dart run grun4py.dart ../../example.py
+antlr4 -Dlanguage=Dart -Xexact-output-dir -o . ../PythonLexer.g4 ../PythonParser.g4
+dart run grun4py.dart ../example.py
 ```
 
  
