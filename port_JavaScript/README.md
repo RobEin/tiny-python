@@ -21,8 +21,7 @@ Generate the lexer and parser, then run the program:
 
 
 ```bash
-antlr4 -Dlanguage=JavaScript -Xexact-output-dir -o . ../PythonLexer.g4
-antlr4 -Dlanguage=JavaScript -Xexact-output-dir -o . ../PythonParser.g4
+antlr4 -Dlanguage=JavaScript -Xexact-output-dir -o . ../PythonLexer.g4 ../PythonParser.g4
 node grun4py.js ../example.py
 ```
 

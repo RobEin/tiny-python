@@ -18,8 +18,7 @@ Make sure that the two grammar files and example.py are in the parent directory.
 Generate the lexer and parser, build the Swift project in release mode, and run the program:
 
 ```bash
-antlr4 -Dlanguage=Swift -Xexact-output-dir -o . ../PythonLexer.g4
-antlr4 -Dlanguage=Swift -Xexact-output-dir -o . ../PythonParser.g4
+antlr4 -Dlanguage=Swift -Xexact-output-dir -o . ../PythonLexer.g4 ../PythonParser.g4
 swift build -c release
 swift run -c release --skip-build grun4py ../example.py
 ```

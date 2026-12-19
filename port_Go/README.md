@@ -21,8 +21,7 @@ Make sure that the two grammar files and example.py are in the parent directory.
 Generate the lexer and parser, synchronize the module dependencies, and run the program:
 
 ```bash
-antlr4 -Dlanguage=Go -package parser -Xexact-output-dir -o parser ../PythonLexer.g4
-antlr4 -Dlanguage=Go -package parser -Xexact-output-dir -o parser ../PythonParser.g4
+antlr4 -Dlanguage=Go -package parser -Xexact-output-dir -o parser ../PythonLexer.g4 ../PythonParser.g4
 go mod tidy
 go run grun4py.go ../example.py
 ```

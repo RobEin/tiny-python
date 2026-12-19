@@ -19,8 +19,7 @@ Make sure that the two grammar files and example.py are in the parent directory.
 Generate the lexer and parser, then run the program:
 
 ```bash
-antlr4 -Dlanguage=Python3 -Xexact-output-dir -o . ../PythonLexer.g4
-antlr4 -Dlanguage=Python3 -Xexact-output-dir -o . ../PythonParser.g4
+antlr4 -Dlanguage=Python3 -Xexact-output-dir -o . ../PythonLexer.g4 ../PythonParser.g4
 python grun4py.py ../example.py
 ```
 

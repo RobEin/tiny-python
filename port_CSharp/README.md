@@ -19,8 +19,7 @@ Make sure that the two grammar files and example.py are in the parent directory.
 Delete the generated Program.cs file, then run the following commands:
 
 ```bash
-antlr4 -Dlanguage=CSharp -Xexact-output-dir -o . ../PythonLexer.g4
-antlr4 -Dlanguage=CSharp -Xexact-output-dir -o . ../PythonParser.g4
+antlr4 -Dlanguage=CSharp -Xexact-output-dir -o . ../PythonLexer.g4 ../PythonParser.g4
 dotnet build
 dotnet run --no-build -- ../example.py
 ```

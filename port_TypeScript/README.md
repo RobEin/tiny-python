@@ -24,8 +24,7 @@ Generate the lexer and parser, compile the TypeScript source files, and run the 
 
 
 ```bash
-antlr4 -Dlanguage=TypeScript -Xexact-output-dir -o . ../PythonLexer.g4
-antlr4 -Dlanguage=TypeScript -Xexact-output-dir -o . ../PythonParser.g4
+antlr4 -Dlanguage=TypeScript -Xexact-output-dir -o . ../PythonLexer.g4 ../PythonParser.g4
 npx tsc
 node grun4py.js ../example.py
 ```

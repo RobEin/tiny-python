@@ -15,8 +15,7 @@ Make sure that the two grammar files and `example.py` are in the parent director
 Generate the lexer and parser:
 
 ```bash
-antlr4 -Dlanguage=Cpp -Xexact-output-dir -o . ../PythonLexer.g4
-antlr4 -Dlanguage=Cpp -Xexact-output-dir -o . ../PythonParser.g4
+antlr4 -Dlanguage=Cpp -Xexact-output-dir -o . ../PythonLexer.g4 ../PythonParser.g4
 ```
 
 The ANTL4 C++ runtime is automatically downloaded by CMake during the initial configuration.

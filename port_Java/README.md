@@ -14,8 +14,7 @@ Make sure that the two grammar files and example.py are in the parent directory.
 Generate the lexer and parser, compile the Java source files, and run the program:
 
 ```bash
-antlr4 -Xexact-output-dir -o . ../PythonLexer.g4
-antlr4 -Xexact-output-dir -o . ../PythonParser.g4
+antlr4 -Xexact-output-dir -o . ../PythonLexer.g4 ../PythonParser.g4
 javac *.java
 java grun4py ../example.py
 ```
