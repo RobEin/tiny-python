@@ -27,7 +27,7 @@ THE SOFTWARE.
  *
  */
 
-// ****  Implemented in Java 8 for compatibility with ANTLR4 Java runtime **** 
+// ****  Implemented in Java 8 for compatibility with ANTLR4 Java runtime ****
 
 import java.util.ArrayDeque;
 import java.util.Deque;
@@ -415,4 +415,3 @@ public abstract class PythonLexerBase extends Lexer {
         // the ERRORTOKEN also triggers a parser error
     }
 }
- 

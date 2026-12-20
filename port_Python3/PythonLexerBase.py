@@ -48,7 +48,7 @@ class PythonLexerBase(Lexer):
 
     def _init(self) -> None:
         self._source_encoding: str = ""
-        
+
         # Indentation handling
         self._indentation_length_stack: list[int] = []
 
@@ -309,11 +309,11 @@ class PythonLexerBase(Lexer):
     # parser receives accurate context for recovery.
 
     def _report_lexer_error(self, err_msg: str) -> None:
-        self.getErrorListenerDispatch().syntaxError(self, 
-                                                    self._cur_token.type, 
-                                                    self._cur_token.line, 
-                                                    self._cur_token.column, 
-                                                    " LEXER" + PythonLexerBase._ERR_TXT + err_msg, 
+        self.getErrorListenerDispatch().syntaxError(self,
+                                                    self._cur_token.type,
+                                                    self._cur_token.line,
+                                                    self._cur_token.column,
+                                                    " LEXER" + PythonLexerBase._ERR_TXT + err_msg,
                                                     None)
 
     def _report_error(self, err_msg: str) -> None:

@@ -3,7 +3,7 @@ import PackageDescription
 
 let antlr: Target.Dependency = .product(name: "Antlr4", package: "antlr4")
 let src = [
-    "PythonLexerBase.swift", "PythonLexer.swift", "PythonParser.swift", 
+    "PythonLexerBase.swift", "PythonLexer.swift", "PythonParser.swift",
     "PythonParserListener.swift", "PythonParserBaseListener.swift"
 ]
 

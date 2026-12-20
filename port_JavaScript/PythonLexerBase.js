@@ -40,10 +40,10 @@ export default class PythonLexerBase extends Lexer {
     static #ERR_TXT = " ERROR: ";
 
     #sourceEncoding;
-    
+
     // Indentation handling
     #indentationLengthStack;
-    
+
     // Queued tokens waiting to be emitted to the token stream
     #pendingTokenQueue;
     #previousPendingTokenType;
@@ -113,7 +113,7 @@ export default class PythonLexerBase extends Lexer {
         switch (this.#curToken.type) {
             case PythonLexer.NEWLINE:
                 this.#handleNEWLINEtoken();
-                break;            
+                break;
             case PythonLexer.LPAR:
             case PythonLexer.LSQB:
             case PythonLexer.LBRACE:
@@ -179,14 +179,14 @@ export default class PythonLexerBase extends Lexer {
     // Handles BOM skipping, ENCODING token insertion, suppression of leading
     // NEWLINE tokens, and validation of the first INDENT before normal token
     // processing begins.
-    
+
     #handleStartOfInput() {
         // - initialize indent stack with a default 0 indentation length
         // - skip BOM token
         // - insert ENCODING token (if any)
         // - hide leading NEWLINE(s)
-        // - insert leading INDENT if first statement is indented        
-        
+        // - insert leading INDENT if first statement is indented
+
         // The initial indentation length is never popped.
         this.#indentationLengthStack.push(0);
 
@@ -401,6 +401,6 @@ export default class PythonLexerBase extends Lexer {
         this.#reportLexerError(errMsg);
 
         this.#createAndAddPendingToken(this.#laToken,PythonLexer.ERRORTOKEN, PythonLexerBase.#ERR_TXT + errMsg);
-        // the ERRORTOKEN also triggers a parser error 
+        // the ERRORTOKEN also triggers a parser error
     }
 }

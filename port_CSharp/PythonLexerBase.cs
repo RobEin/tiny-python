@@ -26,6 +26,12 @@ THE SOFTWARE.
  */
 
 using Antlr4.Runtime;
+using System;
+using System.Collections.Frozen;
+using System.Collections.Generic;
+using System.IO;
+
+#nullable enable annotations
 
 #if NET
 [assembly: System.CLSCompliant(true)]

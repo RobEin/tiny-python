@@ -65,7 +65,7 @@ class Grun4py {
                 "TOKEN OUTPUT FORMAT:\n" +
                 "[@TokenIndex,StartIndex:StopIndex='TokenText',<TokenName>,Channel,Line:Column]\n" +
                 "Channel is optional. Lines are 1-based; columns are 0-based.\n" +
-                "\n" +                
+                "\n" +
                 "------------------------------"
             );
 
